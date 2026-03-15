@@ -1,0 +1,7 @@
+{
+  "feeds": [
+    "https://aws.amazon.com/blogs/aws/feed/",
+    "https://openai.com/news/rss.xml",
+    "https://hnrss.org/frontpage"
+  ]
+}

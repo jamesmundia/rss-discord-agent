@@ -1,0 +1,158 @@
+[
+  {
+    "name": "interest",
+    "description": "Manage interest topics used for feed discovery",
+    "options": [
+      {
+        "type": 1,
+        "name": "add",
+        "description": "Add an interest topic",
+        "options": [
+          {
+            "type": 3,
+            "name": "topic",
+            "description": "Topic text, for example: serverless ai",
+            "required": true
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "remove",
+        "description": "Remove an interest topic",
+        "options": [
+          {
+            "type": 3,
+            "name": "topic",
+            "description": "Topic text to remove",
+            "required": true
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "list",
+        "description": "List your current interests"
+      }
+    ]
+  },
+  {
+    "name": "discover",
+    "description": "Discover candidate RSS feeds from a topic",
+    "options": [
+      {
+        "type": 3,
+        "name": "topic",
+        "description": "Topic to discover feeds for",
+        "required": false
+      },
+      {
+        "type": 4,
+        "name": "max",
+        "description": "How many candidates to return (2-12)",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "feed",
+    "description": "Approve/reject/list feed URLs",
+    "options": [
+      {
+        "type": 1,
+        "name": "approve",
+        "description": "Approve a feed URL for ingestion",
+        "options": [
+          {
+            "type": 3,
+            "name": "url",
+            "description": "Feed URL",
+            "required": true
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "reject",
+        "description": "Reject a feed URL candidate",
+        "options": [
+          {
+            "type": 3,
+            "name": "url",
+            "description": "Feed URL",
+            "required": true
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "list",
+        "description": "List feeds by status",
+        "options": [
+          {
+            "type": 3,
+            "name": "status",
+            "description": "approved, candidate, rejected, or all",
+            "required": false,
+            "choices": [
+              {
+                "name": "approved",
+                "value": "approved"
+              },
+              {
+                "name": "candidate",
+                "value": "candidate"
+              },
+              {
+                "name": "rejected",
+                "value": "rejected"
+              },
+              {
+                "name": "all",
+                "value": "all"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "signal",
+    "description": "Give like/dislike feedback to train ranking",
+    "options": [
+      {
+        "type": 3,
+        "name": "signal",
+        "description": "Feedback signal",
+        "required": true,
+        "choices": [
+          {
+            "name": "like",
+            "value": "like"
+          },
+          {
+            "name": "dislike",
+            "value": "dislike"
+          }
+        ]
+      },
+      {
+        "type": 3,
+        "name": "title",
+        "description": "Article title",
+        "required": true
+      },
+      {
+        "type": 3,
+        "name": "summary",
+        "description": "Optional short summary",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "run",
+    "description": "Queue an immediate digest run"
+  }
+]

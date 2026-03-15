@@ -1,0 +1,14 @@
+.aws-sam/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pyo
+*.pyd
+.DS_Store
+env.json
+samconfig.toml
+**/samconfig.toml
+.env
+.env.*
+!.env.example

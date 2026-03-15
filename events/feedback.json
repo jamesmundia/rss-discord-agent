@@ -1,0 +1,10 @@
+{
+  "version": "2.0",
+  "routeKey": "POST /feedback",
+  "rawPath": "/v1/feedback",
+  "headers": {
+    "content-type": "application/json",
+    "x-rss-agent-secret": "replace-me"
+  },
+  "body": "{\"user_id\":\"default\",\"signal\":\"like\",\"title\":\"Serverless event-driven systems\",\"summary\":\"Patterns for Lambda and EventBridge\"}"
+}

@@ -1,0 +1,211 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: rss-agent - AI-assisted RSS aggregation to Discord
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Timeout: 60
+    MemorySize: 512
+    Tracing: Active
+
+Parameters:
+  DiscordWebhookUrl:
+    Type: String
+    NoEcho: true
+    Description: Discord incoming webhook URL for your private channel
+  DiscordAppPublicKey:
+    Type: String
+    NoEcho: true
+    Description: Discord application public key for interaction signature verification
+  DiscordControlChannelId:
+    Type: String
+    Default: ''
+    Description: Optional Discord channel id to restrict slash-command usage
+  BedrockModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+    Description: Bedrock model id used for optional relevance scoring
+  ScheduleExpression:
+    Type: String
+    Default: rate(1 hour)
+    Description: EventBridge schedule expression for aggregator runs
+  MaxPosts:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 20
+  FeedbackSharedSecret:
+    Type: String
+    NoEcho: true
+    Description: Shared secret required in x-rss-agent-secret header for feedback endpoint
+
+Resources:
+  UserPreferencesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: user_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: user_id
+          KeyType: HASH
+
+  UserInterestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: user_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: user_id
+          KeyType: HASH
+
+  FeedCatalogTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: user_id
+          AttributeType: S
+        - AttributeName: feed_url
+          AttributeType: S
+      KeySchema:
+        - AttributeName: user_id
+          KeyType: HASH
+        - AttributeName: feed_url
+          KeyType: RANGE
+
+  SeenItemsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: item_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: item_id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  AggregatorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../src
+      Handler: aggregator.app.lambda_handler
+      Environment:
+        Variables:
+          USER_PREFS_TABLE: !Ref UserPreferencesTable
+          FEED_CATALOG_TABLE: !Ref FeedCatalogTable
+          SEEN_ITEMS_TABLE: !Ref SeenItemsTable
+          DISCORD_WEBHOOK_URL: !Ref DiscordWebhookUrl
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          FEED_FILE: /var/task/aggregator/feeds.json
+          MAX_POSTS: !Ref MaxPosts
+          DEFAULT_USER_ID: default
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UserPreferencesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FeedCatalogTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SeenItemsTable
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource:
+                - !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/*
+      Events:
+        ScheduledRun:
+          Type: Schedule
+          Properties:
+            Schedule: !Ref ScheduleExpression
+
+  FeedbackApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: v1
+
+  FeedbackFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../src
+      Handler: feedback.app.lambda_handler
+      Environment:
+        Variables:
+          USER_PREFS_TABLE: !Ref UserPreferencesTable
+          FEEDBACK_SHARED_SECRET: !Ref FeedbackSharedSecret
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UserPreferencesTable
+      Events:
+        FeedbackRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FeedbackApi
+            Path: /feedback
+            Method: POST
+
+  DiscordInteractionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../src
+      Handler: discord_bot.app.lambda_handler
+      Environment:
+        Variables:
+          USER_PREFS_TABLE: !Ref UserPreferencesTable
+          USER_INTERESTS_TABLE: !Ref UserInterestsTable
+          FEED_CATALOG_TABLE: !Ref FeedCatalogTable
+          DISCORD_APP_PUBLIC_KEY: !Ref DiscordAppPublicKey
+          DISCORD_CONTROL_CHANNEL_ID: !Ref DiscordControlChannelId
+          DEFAULT_USER_ID: default
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          AGGREGATOR_FUNCTION_NAME: !Ref AggregatorFunction
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UserPreferencesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UserInterestsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FeedCatalogTable
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - lambda:InvokeFunction
+              Resource:
+                - !GetAtt AggregatorFunction.Arn
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource:
+                - !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/*
+      Events:
+        DiscordInteractionsRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FeedbackApi
+            Path: /discord/interactions
+            Method: POST
+
+Outputs:
+  FeedbackApiUrl:
+    Description: Feedback endpoint URL
+    Value: !Sub https://${FeedbackApi}.execute-api.${AWS::Region}.amazonaws.com/v1/feedback
+  DiscordInteractionsUrl:
+    Description: Discord interaction endpoint URL
+    Value: !Sub https://${FeedbackApi}.execute-api.${AWS::Region}.amazonaws.com/v1/discord/interactions
+  AggregatorFunctionName:
+    Value: !Ref AggregatorFunction
+  FeedbackFunctionName:
+    Value: !Ref FeedbackFunction
+  DiscordInteractionsFunctionName:
+    Value: !Ref DiscordInteractionsFunction
